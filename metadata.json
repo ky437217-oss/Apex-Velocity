@@ -1,0 +1,6 @@
+{
+  "name": "Apex Velocity",
+  "description": "Real-time 3D multiplayer car racing game with custom performance upgrades, visual tuning, and competitive circuits.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
