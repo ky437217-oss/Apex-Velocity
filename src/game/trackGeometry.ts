@@ -543,6 +543,48 @@ function createHighPolyPropGeometry(isNight: boolean): THREE.BufferGeometry {
   return merged;
 }
 
+
+function createTracksideGrandstandGeometry(): THREE.BufferGeometry {
+  const parts: THREE.BufferGeometry[] = [];
+  const addBox = (
+    width: number,
+    height: number,
+    depth: number,
+    x: number,
+    y: number,
+    z: number
+  ) => {
+    const geometry = new THREE.BoxGeometry(width, height, depth);
+    geometry.translate(x, y, z);
+    parts.push(geometry);
+  };
+
+  // Raised steel deck, five stepped seating rows, roof and support columns.
+  addBox(8.8, 0.42, 23.0, 0, 0.28, 0);
+  addBox(8.2, 0.18, 22.2, 0, 0.58, 0);
+  for (let row = 0; row < 5; row++) {
+    const x = -2.8 + row * 1.4;
+    const y = 0.92 + row * 0.55;
+    addBox(1.28, 0.32, 18.8, x, y, 0);
+    addBox(1.22, 0.16, 18.8, x, y + 0.24, 0.68);
+  }
+
+  for (const x of [-3.9, 3.9]) {
+    for (const z of [-10.6, 10.6]) {
+      addBox(0.28, 4.65, 0.28, x, 2.8, z);
+    }
+  }
+  addBox(9.2, 0.42, 24.0, 0, 5.15, 0);
+  addBox(9.0, 0.18, 0.28, 0, 4.82, -11.7);
+  addBox(9.0, 0.18, 0.28, 0, 4.82, 11.7);
+
+  const merged = mergeGeometries(parts, false);
+  for (const part of parts) part.dispose();
+  if (!merged) throw new Error('Unable to build trackside grandstand geometry');
+  merged.computeBoundingSphere();
+  return merged;
+}
+
 export function buildTrackSceneObjects(
   trackId: TrackId,
   renderer: THREE.WebGLRenderer,
@@ -919,7 +961,7 @@ export function buildTrackSceneObjects(
   disposables.push(postGeo, postMat);
 
   // High-Poly Scenery Props grounded onto Perlin Terrain Elevation
-  const propCount = 56;
+  const propCount = 72;
   const propGeo = createHighPolyPropGeometry(isNight);
   const containerEmissive = isNight ? createContainerEmissiveMap() : null;
   const propMat = new THREE.MeshStandardMaterial({
@@ -941,11 +983,11 @@ export function buildTrackSceneObjects(
 
   for (let i = 0; i < propCount; i++) {
     const angle = (i / propCount) * Math.PI * 2;
-    const dist = 240 + (i % 5) * 48;
+    const dist = 260 + (i % 6) * 44;
     const px = Math.cos(angle) * dist + ((i * 37) % 40) - 20;
     const pz = Math.sin(angle) * dist + ((i * 53) % 40) - 20;
     const groundY = terrainHeightAt(px, pz, isNight);
-    const scaleXZ = 0.85 + (i % 4) * 0.35;
+    const scaleXZ = 0.95 + (i % 4) * 0.32;
     const scaleY = isNight ? 0.8 + (i % 3) * 0.55 : 0.6 + (i % 5) * 0.45;
     dummy.position.set(px, groundY + (isNight ? (5 * scaleY) / 2 : 2.2 * scaleY), pz);
     dummy.rotation.set(0, angle + (i % 3) * 0.4, 0);
@@ -966,6 +1008,140 @@ export function buildTrackSceneObjects(
   const foliage = buildTrackFoliage(track, meta.theme, sunLightDir, maxAniso);
   group.add(foliage.group);
   disposables.push(...foliage.disposables);
+
+
+  // Trackside spectator stands, illuminated sponsor strips and instanced crowd.
+  // Instances keep draw calls low while making the circuit feel like a live event.
+  const grandstandCount = 10;
+  const grandstandGeo = createTracksideGrandstandGeometry();
+  const grandstandMat = new THREE.MeshStandardMaterial({
+    color: isNight ? 0x26364a : 0x46515d,
+    roughness: 0.48,
+    metalness: 0.58,
+  });
+  const grandstands = new THREE.InstancedMesh(grandstandGeo, grandstandMat, grandstandCount);
+  grandstands.castShadow = true;
+  grandstands.receiveShadow = true;
+
+  const signGeo = new THREE.BoxGeometry(0.22, 0.82, 9.4);
+  const signColor = isNight ? 0x22d3ee : 0xf59e0b;
+  const signMat = new THREE.MeshStandardMaterial({
+    color: signColor,
+    emissive: signColor,
+    emissiveIntensity: isNight ? 1.35 : 0.48,
+    roughness: 0.3,
+    metalness: 0.42,
+  });
+  const signs = new THREE.InstancedMesh(signGeo, signMat, grandstandCount);
+
+  const crowdRows = 5;
+  const crowdColumns = 8;
+  const spectatorCount = grandstandCount * crowdRows * crowdColumns;
+  const spectatorGeo = new THREE.CapsuleGeometry(0.16, 0.34, 2, 6);
+  const spectatorMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.86 });
+  const spectators = new THREE.InstancedMesh(spectatorGeo, spectatorMat, spectatorCount);
+  const spectatorHeadGeo = new THREE.SphereGeometry(0.145, 8, 6);
+  const spectatorHeadMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.82 });
+  const spectatorHeads = new THREE.InstancedMesh(spectatorHeadGeo, spectatorHeadMat, spectatorCount);
+
+  const standTs = [0.04, 0.14, 0.24, 0.34, 0.44, 0.54, 0.64, 0.74, 0.84, 0.94];
+  const standUp = new THREE.Vector3(0, 1, 0);
+  const standBase = new THREE.Vector3();
+  const standLocal = new THREE.Vector3();
+  const standOffset = new THREE.Vector3();
+  const standRotation = new THREE.Quaternion();
+  const standDummy = new THREE.Object3D();
+  const signDummy = new THREE.Object3D();
+  const spectatorDummy = new THREE.Object3D();
+  const headDummy = new THREE.Object3D();
+  const spectatorTint = new THREE.Color();
+  const headTint = new THREE.Color();
+  const spectatorPalette = [0x22d3ee, 0xf59e0b, 0xf8fafc, 0xef4444, 0x84cc16, 0xa78bfa];
+  const skinPalette = [0xf0c6a2, 0xd6a17c, 0xb97955, 0x8f5b43];
+  let spectatorIndex = 0;
+
+  for (let i = 0; i < grandstandCount; i++) {
+    const t = standTs[i];
+    const side = i % 2 === 0 ? -1 : 1;
+    const point = track.curve.getPointAt(t).setY(0);
+    const tangent = track.curve.getTangentAt(t).setY(0).normalize();
+    const normal = new THREE.Vector3(-tangent.z, 0, tangent.x).normalize();
+    const lateral = halfW + 38 + (i % 3) * 2.5;
+    const px = point.x + normal.x * side * lateral;
+    const pz = point.z + normal.z * side * lateral;
+    const groundY = terrainHeightAt(px, pz, isNight);
+    const yaw = Math.atan2(tangent.x, tangent.z);
+    const scale = 0.96 + (i % 3) * 0.05;
+
+    standBase.set(px, groundY, pz);
+    standRotation.setFromAxisAngle(standUp, yaw);
+
+    standDummy.position.copy(standBase);
+    standDummy.quaternion.copy(standRotation);
+    standDummy.scale.setScalar(scale);
+    standDummy.updateMatrix();
+    grandstands.setMatrixAt(i, standDummy.matrix);
+
+    // The sponsor light strip sits on the track-facing side of each stand.
+    standOffset.set(side * 3.75, 4.55, 0).multiplyScalar(scale).applyQuaternion(standRotation);
+    signDummy.position.copy(standBase).add(standOffset);
+    signDummy.quaternion.copy(standRotation);
+    signDummy.scale.setScalar(scale);
+    signDummy.updateMatrix();
+    signs.setMatrixAt(i, signDummy.matrix);
+
+    for (let row = 0; row < crowdRows; row++) {
+      for (let column = 0; column < crowdColumns; column++) {
+        standLocal.set(
+          -2.8 + row * 1.4,
+          1.34 + row * 0.55,
+          -7.6 + column * 2.15
+        );
+        standLocal.multiplyScalar(scale).applyQuaternion(standRotation).add(standBase);
+
+        spectatorDummy.position.copy(standLocal);
+        spectatorDummy.quaternion.copy(standRotation);
+        spectatorDummy.scale.set(1, 1, 1);
+        spectatorDummy.updateMatrix();
+        spectators.setMatrixAt(spectatorIndex, spectatorDummy.matrix);
+
+        headDummy.position.copy(standLocal).addScaledVector(standUp, 0.43);
+        headDummy.quaternion.copy(standRotation);
+        headDummy.scale.setScalar(0.92);
+        headDummy.updateMatrix();
+        spectatorHeads.setMatrixAt(spectatorIndex, headDummy.matrix);
+
+        spectatorTint.setHex(spectatorPalette[(i * 5 + row * 3 + column) % spectatorPalette.length]);
+        spectators.setColorAt(spectatorIndex, spectatorTint);
+        headTint.setHex(skinPalette[(i + row + column) % skinPalette.length]);
+        spectatorHeads.setColorAt(spectatorIndex, headTint);
+        spectatorIndex += 1;
+      }
+    }
+  }
+
+  grandstands.instanceMatrix.needsUpdate = true;
+  signs.instanceMatrix.needsUpdate = true;
+  spectators.instanceMatrix.needsUpdate = true;
+  spectatorHeads.instanceMatrix.needsUpdate = true;
+  if (spectators.instanceColor) spectators.instanceColor.needsUpdate = true;
+  if (spectatorHeads.instanceColor) spectatorHeads.instanceColor.needsUpdate = true;
+  grandstands.computeBoundingSphere();
+  signs.computeBoundingSphere();
+  spectators.computeBoundingSphere();
+  spectatorHeads.computeBoundingSphere();
+
+  group.add(grandstands, signs, spectators, spectatorHeads);
+  disposables.push(
+    grandstandGeo,
+    grandstandMat,
+    signGeo,
+    signMat,
+    spectatorGeo,
+    spectatorMat,
+    spectatorHeadGeo,
+    spectatorHeadMat
+  );
 
   const updateTrack = (
     time: number,

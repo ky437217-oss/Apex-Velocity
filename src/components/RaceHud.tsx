@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Camera, RotateCcw, Volume2, VolumeX, LogOut, Flame, Coins, Gem } from 'lucide-react';
 import type { HudSnapshot, CameraMode } from './GameCanvas';
 import type { TrackId } from '../shared/types';
@@ -71,6 +71,25 @@ export const RaceHud: React.FC<RaceHudProps> = ({
   }, [trackId]);
 
   const [pickupFlash, setPickupFlash] = useState<'coin' | 'diamond' | null>(null);
+  const [showGoCue, setShowGoCue] = useState(false);
+  const raceWasActiveRef = useRef(false);
+
+  // Show GO! only on the inactive -> active edge. The timer is always cleared
+  // when the race stops or this HUD unmounts, so it cannot stick on screen.
+  useEffect(() => {
+    if (!raceActive) {
+      raceWasActiveRef.current = false;
+      setShowGoCue(false);
+      return;
+    }
+
+    if (raceWasActiveRef.current) return;
+    raceWasActiveRef.current = true;
+    setShowGoCue(true);
+
+    const timeoutId = window.setTimeout(() => setShowGoCue(false), 900);
+    return () => window.clearTimeout(timeoutId);
+  }, [raceActive]);
 
   useEffect(() => {
     if (hud.lastPickupSeq > 0 && hud.lastPickupKind) {
@@ -217,6 +236,22 @@ export const RaceHud: React.FC<RaceHudProps> = ({
             <div className="text-xs font-medium text-amber-400">Starting Grid Ready</div>
             <div className="font-display text-7xl font-extrabold text-white mt-1 font-mono-tabular">
               {countdownRemaining}
+            </div>
+          </div>
+        )}
+
+        {raceActive && showGoCue && (
+          <div
+            role="status"
+            aria-live="polite"
+            className="pointer-events-none rounded-2xl border border-emerald-400/70 bg-slate-950/90 px-12 py-6 text-center shadow-[0_0_55px_rgba(16,185,129,0.35)]"
+            style={{ animation: 'apex-go-cue 900ms cubic-bezier(0.16, 1, 0.3, 1) forwards' }}
+          >
+            <div className="font-display text-7xl font-extrabold tracking-[0.16em] text-emerald-300">
+              GO!
+            </div>
+            <div className="mt-1 text-[10px] font-bold tracking-[0.3em] text-slate-300">
+              FULL THROTTLE
             </div>
           </div>
         )}

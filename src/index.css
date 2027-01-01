@@ -49,3 +49,26 @@
 ::-webkit-scrollbar-thumb:hover {
   background: rgba(245, 158, 11, 0.5);
 }
+
+
+/* Race-start acknowledgement: a short entrance and exit, never an infinite pulse. */
+@keyframes apex-go-cue {
+  0% {
+    opacity: 0;
+    transform: translateY(10px) scale(0.86);
+    filter: blur(5px);
+  }
+  16% {
+    opacity: 1;
+    transform: translateY(0) scale(1.04);
+    filter: blur(0);
+  }
+  70% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-8px) scale(1.05);
+  }
+}

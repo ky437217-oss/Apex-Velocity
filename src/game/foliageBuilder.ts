@@ -285,8 +285,8 @@ export function buildTrackFoliage(
   const placements: Array<{ x: number; z: number; scale: number; yaw: number }> = [];
   const halfW = track.roadWidth / 2;
   const candidateTs = [
-    0.04, 0.07, 0.11, 0.15, 0.19, 0.24, 0.28, 0.33, 0.37, 0.41, 0.46, 0.51,
-    0.55, 0.6, 0.64, 0.69, 0.73, 0.78, 0.82, 0.88, 0.92, 0.96,
+    0.025, 0.06, 0.10, 0.14, 0.18, 0.22, 0.26, 0.30, 0.34, 0.38, 0.42, 0.46,
+    0.50, 0.54, 0.58, 0.62, 0.66, 0.70, 0.74, 0.78, 0.82, 0.86, 0.90, 0.94, 0.98,
   ];
 
   const minClearanceSq = (halfW + 10.5) * (halfW + 10.5);
